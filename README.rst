@@ -1,6 +1,13 @@
 RTEMS LibBSD
 ************
 
+**This is a fork.** Upstream is https://gitlab.rtems.org/rtems/pkg/rtems-libbsd
+— GitHub cannot mark this repository as a fork because upstream lives on GitLab.
+This branch is upstream ``7-freebsd-14`` plus this notice. The five
+descriptor-layer fixes the fork exists for are on ``fix/descriptor-identity-7``
+(RTEMS 7), ``fix/descriptor-identity-6-freebsd-14`` and
+``fix/descriptor-identity-6`` (RTEMS 6). See `FORK.rst <FORK.rst>`_.
+
 Welcome to building LibBSD for RTEMS using Waf. This package is a library
 containing various parts of the FreeBSD kernel ported to RTEMS. The library
 replaces the networking port of FreeBSD in the RTEMS kernel sources. This
