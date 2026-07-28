@@ -142,8 +142,17 @@ rtems_bsd_libio_iop_set_bsd_fd(struct thread *td, int fd, rtems_libio_t *iop,
 		struct file *fp = fget_locked(fdp, fd);
 		if (fp != NULL) {
 			rtems_bsd_libio_iop_set_bsd_file(iop, fp);
+			/*
+			 * LIBIO_FLAGS_CLOSE_BUSY: a kqueue knote and any
+			 * in-flight syscall hold a reference to this iop, and
+			 * the BSD file they refer to is only released when
+			 * close() reaches kern_close().  Without this flag
+			 * close() answers EBUSY for as long as a reference is
+			 * held, so a socket registered in a kqueue could never
+			 * be closed.
+			 */
 			rtems_libio_iop_flags_set(iop,
-			    LIBIO_FLAGS_OPEN |
+			    LIBIO_FLAGS_OPEN | LIBIO_FLAGS_CLOSE_BUSY |
 				rtems_bsd_libio_fflag_to_flags(fp->f_flag));
 			if (ops != NULL)
 				iop->pathinfo.handlers = ops;

@@ -1428,6 +1428,7 @@ kqueue_register(struct kqueue *kq, struct kevent *kev, struct thread *td,
 	struct file *fp;
 #ifdef __rtems__
 	rtems_libio_t* iop = NULL;
+	int held_fd = -1;
 #endif /* __rtems__ */
 	struct knote *kn, *tkn;
 	struct knlist *knl;
@@ -1474,9 +1475,16 @@ findkn:
 			if (ffd < 0)
 				error = EBADF;
 			else {
-				if (iop == NULL)
+				if (iop == NULL) {
+					/*
+					 * A libbsd descriptor: the hold above is
+					 * on the libio iop and is not handed to
+					 * the knote, so it has to be released
+					 * again on every exit from this routine.
+					 */
+					held_fd = kev->ident;
 					error = fget(td, ffd, &cap_event_rights, &fp);
-				else
+				} else
 					fp = NULL;
 			}
 		}
@@ -1497,6 +1505,10 @@ findkn:
 			} else if (iop != NULL) {
 				rtems_libio_iop_drop(iop);
 				iop = NULL;
+			}
+			if (held_fd >= 0) {
+				rtems_bsd_libio_iop_drop(held_fd);
+				held_fd = -1;
 			}
 #endif /* __rtems__ */
 			error = kqueue_expand(kq, fops, kev->ident, mflag);
@@ -1586,6 +1598,10 @@ findkn:
 		if (iop != NULL) {
 			rtems_libio_iop_drop(iop);
 			iop = NULL;
+		}
+		if (held_fd >= 0) {
+			rtems_bsd_libio_iop_drop(held_fd);
+			held_fd = -1;
 		}
 #endif /* __rtems__ */
 		goto findkn;
@@ -1733,6 +1749,8 @@ done:
 #ifdef __rtems__
 	if (iop != NULL)
 		rtems_libio_iop_drop(iop);
+	if (held_fd >= 0)
+		rtems_bsd_libio_iop_drop(held_fd);
 #endif /* __rtems__ */
 	knote_free(tkn);
 	if (fops != NULL)
