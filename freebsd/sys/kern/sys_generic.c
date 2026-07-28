@@ -1241,17 +1241,28 @@ getselfd_cap(struct filedesc *fdp, int fd, struct file **fpp)
 {
 #ifdef __rtems__
 	rtems_libio_t *iop;
-	int ffd = rtems_bsd_libio_iop_hold(fd, &iop);
-	if (ffd < 0)
+	int error;
+	int bsd_fd = rtems_bsd_libio_iop_hold(fd, &iop);
+
+	if (bsd_fd < 0)
 		return EBADF;
 	if (iop != NULL) {
+		/* not libbsd-backed: it has no struct file */
 		*fpp = NULL;
 		return 0;
 	}
-	fd = ffd;
-#endif /* __rtems__ */
-
+	/*
+	 * On success the hold belongs to the rtems_bsd_libio_fo_poll() call
+	 * that follows, which releases it.  On failure nothing is left held,
+	 * so a caller that gives up on this descriptor need not unwind.
+	 */
+	error = fget_unlocked(fdp, bsd_fd, &cap_event_rights, fpp, NULL);
+	if (__predict_false(error != 0))
+		rtems_bsd_libio_iop_drop(fd);
+	return (error);
+#else /* __rtems__ */
 	return (fget_unlocked(fdp, fd, &cap_event_rights, fpp, NULL));
+#endif /* __rtems__ */
 }
 
 /*
@@ -1555,7 +1566,7 @@ pollrescan(struct thread *td)
 #ifndef __rtems__
 		fd->revents = fo_poll(fp, fd->events, td->td_ucred, td);
 #else /* __rtems__ */
-		fd->revents = rtems_bsd_libio_fo_poll(ffd, fp, fd->events, td->td_ucred, td);
+		fd->revents = rtems_bsd_libio_fo_poll(fd->fd, fp, fd->events, td->td_ucred, td);
 #endif /* __rtems__ */
 		if (fd->revents != 0)
 			n++;
@@ -1640,7 +1651,7 @@ pollscan(struct thread *td, struct pollfd *fds, u_int nfd)
 				fds->revents = fo_poll(fp, fds->events,
 				    td->td_ucred, td);
 #else /* __rtems__ */
-				fds->revents = rtems_bsd_libio_fo_poll(ffd, fp, fds->events,
+				fds->revents = rtems_bsd_libio_fo_poll(fds->fd, fp, fds->events,
 				    td->td_ucred, td);
 #endif /* __rtems__ */
 				/*
