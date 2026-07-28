@@ -204,10 +204,39 @@ rtems_bsd_libio_iop_set_bsd_descriptor(rtems_libio_t *iop, int fd)
 	}
 }
 
+/*
+ * The first descriptor installed for a file becomes the one the file pins.
+ * fget_unlocked() and fdrop() have no descriptor to work from, so they charge
+ * this iop; the pin is what keeps it live even after its own descriptor is
+ * closed while a duplicate still holds the file.  _fdrop() releases it.
+ */
 static inline void
 rtems_bsd_libio_iop_set_bsd_file(rtems_libio_t *iop, struct file *fp)
 {
-	fp->f_io = iop;
+	if (fp->f_io == NULL) {
+		rtems_libio_iop_hold(iop);
+		fp->f_io = iop;
+	}
+}
+
+/*
+ * Map a BSD file descriptor back to the libio descriptor it was installed
+ * for.  Falls back to the file's pinned descriptor for files installed before
+ * the descriptor knew its iop, and to the descriptor itself for the ones that
+ * are not libbsd descriptors at all.
+ */
+static inline int
+rtems_bsd_bsd_fd_to_libio_fd(struct filedesc *fdp, int fd, struct file *fp)
+{
+	rtems_libio_t *iop = NULL;
+
+	if (fdp != NULL && fd >= 0 && fd < fdp->fd_nfiles) {
+		iop = fdp->fd_ofiles[fd].fde_io;
+	}
+	if (iop == NULL && fp != NULL) {
+		iop = fp->f_io;
+	}
+	return iop != NULL ? (int)(iop - rtems_libio_iops) : fd;
 }
 
 /*

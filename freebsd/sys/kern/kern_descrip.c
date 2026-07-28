@@ -77,6 +77,9 @@ __FBSDID("$FreeBSD$");
 #include <sys/sysctl.h>
 #include <sys/sysproto.h>
 #include <rtems/bsd/sys/unistd.h>
+#ifdef __rtems__
+#include <machine/rtems-bsd-libio.h>
+#endif /* __rtems__ */
 #include <sys/user.h>
 #include <sys/vnode.h>
 #ifdef KTRACE
@@ -1927,6 +1930,9 @@ _finstall(struct filedesc *fdp, struct file *fp, int fd, int flags,
 	seq_write_begin(&fde->fde_seq);
 #endif
 	fde->fde_file = fp;
+#ifdef __rtems__
+	fde->fde_io = NULL;
+#endif /* __rtems__ */
 	fde->fde_flags = (flags & O_CLOEXEC) != 0 ? UF_EXCLOSE : 0;
 	if (fcaps != NULL)
 		filecaps_move(fcaps, &fde->fde_caps);
@@ -3021,6 +3027,13 @@ _fdrop(struct file *fp, struct thread *td)
 	error = fo_close(fp, td);
 	atomic_subtract_int(&openfiles, 1);
 	crfree(fp->f_cred);
+#ifdef __rtems__
+	if (fp->f_io != NULL) {
+		rtems_libio_t *iop = fp->f_io;
+		fp->f_io = NULL;
+		rtems_libio_iop_drop(iop);
+	}
+#endif /* __rtems__ */
 #ifndef __rtems__
 	free(fp->f_advice, M_FADVISE);
 #endif /* __rtems__ */
